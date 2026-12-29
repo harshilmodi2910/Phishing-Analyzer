@@ -160,6 +160,28 @@ def test_multiple_urgency_phrases_higher_severity():
     assert result.severity > 0.6
 
 
+def test_urgency_details_list_the_matched_phrases():
+    parsed = make_parsed_email(
+        body_text="Act now, your account will be suspended. Verify immediately. ACT NOW."
+    )
+    result = check_urgency_language(parsed)
+    assert result.details == ["act now", "verify immediately", "your account will be suspended"]
+
+
+def test_no_urgency_language_has_empty_details():
+    parsed = make_parsed_email(body_text="Here are the notes from our meeting today.")
+    result = check_urgency_language(parsed)
+    assert result.details == []
+
+
+def test_urgency_severity_unchanged_for_phishing_sample():
+    parsed = parse_eml_file(f"{SAMPLES_DIR}/obvious_multi_signal_phishing.eml")
+    result = check_urgency_language(parsed)
+    assert result.severity == 1.0
+    # severity is capped at 1.0, so check the hit count too
+    assert "found 6 " in result.summary
+
+
 # --- spoofed display name --------------------------------------------------
 
 def test_no_display_name_not_triggered():

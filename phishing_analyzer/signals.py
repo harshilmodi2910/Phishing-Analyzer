@@ -293,7 +293,9 @@ def _levenshtein(a: str, b: str) -> int:
 
 def check_urgency_language(parsed: ParsedEmail) -> SignalResult:
     combined_text = f"{parsed.subject or ''} {parsed.body_text} {parsed.body_html}"
-    matches = URGENCY_PATTERN.findall(combined_text)
+    # not findall, the groups in the pattern make it return tuples of groups
+    # instead of the matched text
+    matches = [m.group(0).lower() for m in URGENCY_PATTERN.finditer(combined_text)]
     hit_count = len(matches)
 
     if hit_count == 0:
@@ -306,7 +308,7 @@ def check_urgency_language(parsed: ParsedEmail) -> SignalResult:
 
     severity = min(0.4 + (hit_count - 1) * 0.25, 1.0)
 
-    unique_phrases = sorted(set(m.lower() for m in matches if isinstance(m, str) and m))
+    unique_phrases = sorted(set(matches))
 
     return SignalResult(
         key="urgency_language",

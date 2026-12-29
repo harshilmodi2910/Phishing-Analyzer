@@ -1,7 +1,8 @@
 # phishnet
 
-Command line tool that reads a raw `.eml` file and scores how likely it is
-to be phishing, from 0 to 100. I built it as a portfolio project for my
+Reads raw `.eml` files and scores how likely they are to be phishing, from
+0 to 100. You can use it in the browser through a small local web page, or
+from the command line. I built it as a portfolio project for my
 cybersecurity master's.
 
 It's not a spam filter. Read the limitations before trusting it on a real
@@ -18,7 +19,7 @@ pip install -r requirements.txt
 The command line tool runs on the standard library alone. `python-whois` is
 optional and turns on live domain age lookups. Flask is only for the web UI.
 
-## Usage
+## Command line
 
 ```bash
 python -m phishing_analyzer.cli --file sample.eml
@@ -87,6 +88,14 @@ pytest tests/
 109 tests, also run on every push with GitHub Actions (Python 3.10-3.12).
 The ten emails in `tests/sample_emails/` are made up, and the attachments in
 them are fake bytes.
+
+## A fact I didn't know before this project
+
+DMARC exists partly because of PayPal, they got phished so badly in the
+mid 2000s that they started working with Yahoo on it around 2006, which
+eventually turned into the group that published the first DMARC spec in
+2012. Kind of funny that a lookalike PayPal domain ended up as one of my
+sample emails.
 
 ## License
 

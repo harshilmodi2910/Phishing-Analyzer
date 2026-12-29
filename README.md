@@ -30,8 +30,8 @@ implementation, see the design note further down.
 ## Installation
 
 ```bash
-git clone https://github.com/harshilmodi2910/phishnet.git
-cd phishnet
+git clone https://github.com/harshilmodi2910/phishing-analyzer.git
+cd phishing-analyzer
 pip install -r requirements.txt
 ```
 

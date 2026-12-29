@@ -124,8 +124,9 @@ bytes, not actual executables.
 pytest tests/ -v
 ```
 
-63 tests, split across parsing, the seven signals (each tested in
+109 tests, split across parsing, the seven signals (each tested in
 isolation with small hand built email objects), and the scoring math.
+`test_web.py` covers the web UI's API using Flask's test client.
 
 GitHub Actions runs it on push against Python 3.10-3.12.
 
@@ -187,10 +188,14 @@ phishing-analyzer/
     scorer.py
     report.py
     cli.py
+    web.py
+    templates/
+    static/
   tests/
     test_parser.py
     test_signals.py
     test_scorer.py
+    test_web.py
     sample_emails/
   .github/workflows/tests.yml
   conftest.py

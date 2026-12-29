@@ -59,6 +59,30 @@
         <p class="field-error" id="input-error" role="alert"></p>
         <button type="button" class="button primary" id="analyze">Analyze</button>
       </section>
+
+      <details class="panel" id="weights-panel">
+        <summary class="section-summary"><h2>Weights</h2></summary>
+        <div id="weight-rows"></div>
+        <p class="weight-total" id="weight-total"></p>
+        <div class="threshold-row">
+          <div>
+            <label for="threshold-medium">Medium from</label>
+            <input type="number" id="threshold-medium" min="0" max="100" step="any">
+            <span class="changed" hidden>Changed</span>
+          </div>
+          <div>
+            <label for="threshold-high">High from</label>
+            <input type="number" id="threshold-high" min="0" max="100" step="any">
+            <span class="changed" hidden>Changed</span>
+          </div>
+        </div>
+        <p class="field-error" id="weights-error" role="alert"></p>
+        <p class="muted weights-note" id="whois-note" hidden>With live WHOIS on, every change looks the sender domains up again, so new scores can take a moment.</p>
+        <div class="weights-actions">
+          <button type="button" class="button" id="reset-weights">Reset to defaults</button>
+          <span class="muted" id="rescoring" hidden>Scoring again</span>
+        </div>
+      </details>
     </div>
 
     <section class="results" id="results" aria-label="Results">

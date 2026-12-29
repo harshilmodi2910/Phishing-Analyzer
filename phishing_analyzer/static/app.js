@@ -9,12 +9,18 @@ const state = {
   status: null,       // answer from /api/status
   files: [],          // picked in the upload tab, not analyzed yet
   input: null,        // what the current result came from, kept for re-scoring
+  fresh: false,       // true until a newly chosen input has its first result
   results: [],
+  selected: null,     // index of the open email in a batch
+  sort: { column: "score", descending: true },
   showRawUrls: false,
   request: null,      // AbortController of the request in flight
 };
 
 let urlNodes = [];
+
+// which collapsible parts were open before the page is drawn again
+let keptOpen = {};
 
 /* helpers */
 
@@ -94,40 +100,53 @@ async function getJson(url, options) {
   return data;
 }
 
-function buildForm(input) {
+function buildForm(input, settings) {
   const form = new FormData();
   if (input.kind === "files") {
     for (const file of input.files) form.append("files", file.blob, file.name);
   } else {
     form.append(input.kind, input.value);
   }
+  form.append("weights", JSON.stringify(settings.weights));
+  form.append("thresholds", JSON.stringify(settings.thresholds));
   return form;
 }
 
-async function runAnalysis() {
+async function runAnalysis(settings) {
   if (state.request) state.request.abort();
   const request = new AbortController();
   state.request = request;
 
-  $("analyze").disabled = true;
-  $("analyze").textContent = "Analyzing";
-  $("output").setAttribute("aria-busy", "true");
-  $("live").textContent = "Analyzing";
+  if (state.fresh) {
+    $("analyze").disabled = true;
+    $("analyze").textContent = "Analyzing";
+    $("output").setAttribute("aria-busy", "true");
+    $("live").textContent = "Analyzing";
+  } else {
+    $("rescoring").hidden = false;
+  }
 
   try {
     const data = await getJson("/api/analyze", {
       method: "POST",
-      body: buildForm(state.input),
+      body: buildForm(state.input, settings),
       signal: request.signal,
     });
     state.results = data.results;
-    renderResults();
+    renderResults(!state.fresh);
     announce();
-    showResultsOnSmallScreens();
+    if (state.fresh) showResultsOnSmallScreens();
+    state.fresh = false;
   } catch (error) {
     if (error.name === "AbortError") return;
-    state.results = [];
-    renderFailure(error.message);
+    if (state.fresh) {
+      state.input = null;
+      state.results = [];
+      state.fresh = false;
+      renderFailure(error.message);
+    } else {
+      $("weights-error").textContent = error.message;
+    }
   } finally {
     // an aborted request must not switch off the loading state of the newer one
     if (state.request === request) {
@@ -135,11 +154,17 @@ async function runAnalysis() {
       $("analyze").disabled = false;
       $("analyze").textContent = "Analyze";
       $("output").removeAttribute("aria-busy");
+      $("rescoring").hidden = true;
     }
   }
 }
 
 function announce() {
+  if (state.results.length > 1) {
+    const { high, medium, low, failed } = countRisks();
+    $("live").textContent = `${state.results.length} files: ${high} high, ${medium} medium, ${low} low, ${failed} failed.`;
+    return;
+  }
   const [first] = state.results;
   $("live").textContent = first.error
     || `${first.file} scored ${first.score.toFixed(1)} out of 100, ${first.risk_label} risk.`;
@@ -284,7 +309,7 @@ function renderSignal(signal, openKey) {
 function collapsible(className, openKey, openByDefault) {
   const details = el("details", className);
   details.dataset.openKey = openKey;
-  details.open = openByDefault;
+  details.open = keptOpen[openKey] ?? openByDefault;
   return details;
 }
 
@@ -365,9 +390,266 @@ function renderFailure(message) {
   $("live").textContent = message;
 }
 
-function renderResults() {
+function renderResults(keepOpen) {
+  keptOpen = {};
+  if (keepOpen) {
+    for (const details of $("output").querySelectorAll("details")) {
+      keptOpen[details.dataset.openKey] = details.open;
+    }
+  }
   urlNodes = [];
-  $("output").replaceChildren(...renderEmail(state.results[0]));
+
+  if (state.results.length === 1) {
+    $("output").replaceChildren(...renderEmail(state.results[0]));
+    return;
+  }
+  const selected = el("div");
+  selected.id = "email-result";
+  if (state.selected !== null) add(selected, ...renderEmail(state.results[state.selected]));
+  $("output").replaceChildren(renderBatch(), selected);
+}
+
+/* batch */
+
+const columns = [
+  { key: "file", label: "File", value: (result) => result.file.toLowerCase() },
+  { key: "from", label: "From", value: (result) => result.from_address },
+  { key: "score", label: "Score", value: (result) => result.score, number: true },
+  { key: "risk", label: "Risk", value: (result) => result.score },
+  { key: "triggered", label: "Triggered", value: (result) => triggeredSignals(result).length, number: true },
+];
+
+function triggeredSignals(result) {
+  return sortedSignals(result).filter((signal) => signal.triggered);
+}
+
+function countRisks() {
+  const counts = { high: 0, medium: 0, low: 0, failed: 0 };
+  for (const result of state.results) counts[result.error ? "failed" : result.risk_label] += 1;
+  return counts;
+}
+
+function sortedIndexes() {
+  const { value } = columns.find((column) => column.key === state.sort.column);
+  const direction = state.sort.descending ? -1 : 1;
+  const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  return state.results.map((_, index) => index).sort((a, b) => {
+    const [first, second] = [state.results[a], state.results[b]];
+    // failed files have nothing to sort by, so they stay at the bottom
+    if (first.error || second.error) return Boolean(first.error) - Boolean(second.error);
+    return direction * compare(value(first), value(second));
+  });
+}
+
+function renderBatch() {
+  const panel = el("section", "panel");
+  const counts = countRisks();
+
+  add(panel, add(
+    el("div", "card-head"),
+    el("h2", "", plural(state.results.length, "file")),
+    add(
+      el("div", "actions"),
+      button("Download JSON (all)", () => downloadJson("phishnet-results.json", state.results)),
+      button("Download CSV", downloadCsv),
+    ),
+  ));
+
+  const summary = el("ul", "counts");
+  for (const label of ["low", "medium", "high"]) {
+    add(summary, add(el("li"), riskChip(label), el("span", "mono", counts[label])));
+  }
+  if (counts.failed) add(summary, add(el("li"), el("span", "", "Not scored"), el("span", "mono", counts.failed)));
+  add(panel, summary);
+
+  const table = el("table", "batch");
+  const head = el("tr");
+  for (const column of columns) {
+    const cell = el("th", column.number ? "number" : "");
+    cell.scope = "col";
+    const sortButton = el("button", "", column.label);
+    sortButton.type = "button";
+    sortButton.dataset.column = column.key;
+    sortButton.addEventListener("click", () => sortBy(column));
+    if (state.sort.column === column.key) {
+      cell.setAttribute("aria-sort", state.sort.descending ? "descending" : "ascending");
+    }
+    add(head, add(cell, sortButton));
+  }
+  const body = el("tbody");
+  for (const index of sortedIndexes()) add(body, renderRow(index));
+  add(table, add(el("thead"), head), body);
+
+  add(panel, table);
+  if (state.selected === null && counts.failed < state.results.length) {
+    add(panel, el("p", "muted hint", "Pick a row to see the full result."));
+  }
+  return panel;
+}
+
+function renderRow(index) {
+  const result = state.results[index];
+  const cell = (label, className, text) => {
+    const node = el("td", className, text);
+    if (label) node.dataset.label = label;
+    return node;
+  };
+
+  if (result.error) {
+    const message = cell("", "failure untrusted", result.error);
+    message.colSpan = columns.length - 1;
+    return add(el("tr", "failed"), cell("", "file mono untrusted", result.file), message);
+  }
+
+  const row = el("tr", index === state.selected ? "open" : "");
+  // the button is what keyboard users reach, its click bubbles up to the row
+  const open = el("button", "", result.file);
+  open.type = "button";
+  open.setAttribute("aria-expanded", String(index === state.selected));
+  row.addEventListener("click", () => openEmail(index));
+  return add(
+    row,
+    add(cell("", "file mono untrusted"), open),
+    cell("From", "mono untrusted", result.from_address || "Missing"),
+    cell("Score", "number mono", result.score.toFixed(1)),
+    add(cell("Risk", ""), riskChip(result.risk_label)),
+    cell("Triggered", "number mono", `${triggeredSignals(result).length} of ${result.signals.length}`),
+  );
+}
+
+function openEmail(index) {
+  state.selected = index;
+  renderResults(false);
+  const heading = $("email-result").querySelector("h2");
+  heading.tabIndex = -1;
+  heading.focus({ preventScroll: true });
+  $("email-result").scrollIntoView();
+}
+
+function sortBy(column) {
+  state.sort = {
+    column: column.key,
+    // numbers are most useful from the top, names from A
+    descending: state.sort.column === column.key ? !state.sort.descending : Boolean(column.number) || column.key === "risk",
+  };
+  renderResults(true);
+  $("output").querySelector(`[data-column="${column.key}"]`).focus();
+}
+
+function csvCell(value) {
+  let text = String(value);
+  // a file name such as "=cmd()" would run as a formula in a spreadsheet
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return `"${text.replaceAll('"', '""')}"`;
+}
+
+function downloadCsv() {
+  const rows = [["file", "score", "risk label", "triggered signals"]];
+  for (const index of sortedIndexes()) {
+    const result = state.results[index];
+    rows.push(result.error
+      ? [result.file, "", "error", ""]
+      : [result.file, result.score, result.risk_label, triggeredSignals(result).map((signal) => signal.key).join("; ")]);
+  }
+  // Excel needs the byte order mark to read the file as UTF-8
+  download("phishnet-results.csv", "text/csv", "\ufeff" + rows.map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n");
+}
+
+/* weights panel */
+
+const RESCORE_DELAY_MS = 250;
+const SLIDER_MAX = 40;
+let rescoreTimer = null;
+
+// every number input in the panel with its default value
+const settingInputs = [];
+
+function addSetting(group, key, name, defaultValue, input, marker, slider) {
+  settingInputs.push({ group, key, name, defaultValue, input, marker, slider });
+  input.addEventListener("input", () => {
+    if (slider) slider.value = input.value;
+    onSettingsChanged();
+  });
+}
+
+function buildWeightsPanel() {
+  for (const signal of state.status.signals) {
+    const input = el("input");
+    Object.assign(input, { type: "number", id: `weight-${signal.key}`, min: 0, max: 100, step: "any" });
+
+    const slider = el("input");
+    Object.assign(slider, { type: "range", min: 0, max: SLIDER_MAX, step: 1 });
+    slider.setAttribute("aria-label", `${signal.label} slider`);
+    slider.addEventListener("input", () => {
+      input.value = slider.value;
+      onSettingsChanged();
+    });
+
+    const label = el("label", "", signal.label);
+    label.htmlFor = input.id;
+    const marker = el("span", "changed", "Changed");
+    add($("weight-rows"), add(el("div", "weight-row"), add(el("div"), add(label, marker)), input, slider));
+    addSetting("weights", signal.key, signal.label, signal.default_weight, input, marker, slider);
+  }
+
+  for (const key of ["medium", "high"]) {
+    const input = $(`threshold-${key}`);
+    addSetting("thresholds", key, `The ${key} threshold`, state.status.default_thresholds[key], input, input.nextElementSibling);
+  }
+  $("whois-note").hidden = !state.status.whois_installed;
+  $("reset-weights").addEventListener("click", () => {
+    fillDefaults();
+    onSettingsChanged();
+  });
+  fillDefaults();
+  showSettingsState();
+}
+
+function fillDefaults() {
+  for (const setting of settingInputs) {
+    setting.input.value = setting.defaultValue;
+    if (setting.slider) setting.slider.value = setting.defaultValue;
+  }
+}
+
+function readSettings() {
+  const settings = { weights: {}, thresholds: {} };
+  for (const { group, key, name, input } of settingInputs) {
+    const value = input.valueAsNumber;
+    if (!(value >= 0 && value <= 100)) throw new Error(`${name} must be a number from 0 to 100.`);
+    settings[group][key] = value;
+  }
+  if (settings.thresholds.medium >= settings.thresholds.high) {
+    throw new Error("The medium threshold must be lower than the high threshold.");
+  }
+  return settings;
+}
+
+function showSettingsState() {
+  let total = 0;
+  for (const { group, input, marker, defaultValue } of settingInputs) {
+    marker.hidden = input.valueAsNumber === defaultValue;
+    if (group === "weights") total += input.valueAsNumber || 0;
+  }
+  total = Number(total.toFixed(2));
+  let note = "";
+  if (total > 100) note = " The score is capped at 100.";
+  if (total < 100) note = ` No email can score above ${total}.`;
+  $("weight-total").textContent = `Total is ${total}.${note}`;
+}
+
+function onSettingsChanged() {
+  showSettingsState();
+  clearTimeout(rescoreTimer);
+  $("weights-error").textContent = "";
+  let settings;
+  try {
+    settings = readSettings();
+  } catch (error) {
+    $("weights-error").textContent = error.message;
+    return;
+  }
+  if (state.input) rescoreTimer = setTimeout(() => runAnalysis(settings), RESCORE_DELAY_MS);
 }
 
 /* input panel */
@@ -434,12 +716,15 @@ async function onAnalyze() {
   $("input-error").textContent = "";
   try {
     if (!state.status) await loadStatus();
+    const settings = readSettings();
     state.input = await readInput();
+    state.fresh = true;
+    state.selected = null;
+    clearTimeout(rescoreTimer);
+    runAnalysis(settings);
   } catch (error) {
     $("input-error").textContent = error.message;
-    return;
   }
-  runAnalysis();
 }
 
 function setUpInput() {
@@ -483,6 +768,7 @@ async function loadStatus() {
     ? "Domain age: live WHOIS"
     : "Domain age: heuristic only";
   $("whois-chip").hidden = false;
+  buildWeightsPanel();
 }
 
 async function loadSamples() {

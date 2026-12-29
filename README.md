@@ -72,6 +72,16 @@ signals:
   [ ] newly_registered_domain    +  0.0  no WHOIS data available for app1e.com, and it does not match any of the proxy red flags
 ```
 
+## Web UI
+
+There's also a small local web interface for when the terminal is annoying. Install the requirements, then run:
+
+    python -m phishing_analyzer.web
+
+and open http://127.0.0.1:5050. You can drop in one or more .eml files, paste raw email source, or pick one of the sample emails. The result shows what each signal added to the score, and the weights panel lets you change the weights and watch the score move without uploading anything again.
+
+It only listens on 127.0.0.1, it never opens links from the emails you analyze, and uploads are read in memory and not saved. If python-whois is installed the domain age check may contact WHOIS servers, and the page shows which mode it is in. There is no login, so don't expose it beyond your own machine.
+
 ## Scoring
 
 | signal | weight |

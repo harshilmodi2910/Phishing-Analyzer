@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>phishnet</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-row">
+      <div>
+        <h1 class="wordmark">phishnet</h1>
+        <p class="tagline">Scores raw .eml files for phishing risk and shows where the points came from.</p>
+      </div>
+      <div class="header-side">
+        <span class="chip" id="whois-chip" hidden></span>
+        <a href="https://github.com/harshilmodi2910/phishing-analyzer" target="_blank" rel="noopener noreferrer">GitHub repo</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap layout">
+    <div class="controls">
+      <section class="panel" aria-labelledby="input-heading">
+        <h2 id="input-heading">Email</h2>
+
+        <div class="tabs" role="tablist" aria-label="Where the email comes from">
+          <button type="button" role="tab" id="tab-upload" aria-controls="pane-upload" aria-selected="true">Upload</button>
+          <button type="button" role="tab" id="tab-paste" aria-controls="pane-paste" aria-selected="false" tabindex="-1">Paste</button>
+          <button type="button" role="tab" id="tab-samples" aria-controls="pane-samples" aria-selected="false" tabindex="-1">Samples</button>
+        </div>
+
+        <div role="tabpanel" id="pane-upload" aria-labelledby="tab-upload">
+          <input type="file" id="file-input" class="visually-hidden" accept=".eml,message/rfc822" multiple>
+          <label for="file-input" class="dropzone" id="dropzone">
+            <span>Drop .eml files here</span>
+            <span class="muted">or click to choose them</span>
+          </label>
+          <ul class="file-list" id="file-list"></ul>
+        </div>
+
+        <div role="tabpanel" id="pane-paste" aria-labelledby="tab-paste" hidden>
+          <label for="raw-input">Raw email source</label>
+          <textarea id="raw-input" rows="10" spellcheck="false" autocomplete="off" placeholder="From: someone@example.com"></textarea>
+        </div>
+
+        <div role="tabpanel" id="pane-samples" aria-labelledby="tab-samples" hidden>
+          <div id="sample-picker">
+            <label for="sample-select">Sample email</label>
+            <select id="sample-select" aria-describedby="sample-note"></select>
+            <p class="muted" id="sample-note"></p>
+          </div>
+          <p class="muted" id="no-samples" hidden>The sample emails folder was not found.</p>
+        </div>
+
+        <p class="field-error" id="input-error" role="alert"></p>
+        <button type="button" class="button primary" id="analyze">Analyze</button>
+      </section>
+    </div>
+
+    <section class="results" id="results" aria-label="Results">
+      <p class="visually-hidden" id="live" aria-live="polite"></p>
+      <div id="output">
+        <div class="panel empty">
+          <p>Drop an .eml file here, paste the raw source, or pick a sample.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap site-footer">
+    <p>Runs on your machine. Links in emails are never opened.</p>
+  </footer>
+</body>
+</html>

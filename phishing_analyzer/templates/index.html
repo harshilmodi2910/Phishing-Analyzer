@@ -12,13 +12,17 @@
 <body>
   <header class="site-header">
     <div class="wrap header-row">
-      <div>
+      <div class="brand">
+        <img src="{{ url_for('static', filename='favicon.svg') }}" alt="" width="26" height="26">
         <h1 class="wordmark">phishnet</h1>
         <p class="tagline">Scores raw .eml files for phishing risk and shows where the points came from.</p>
       </div>
       <div class="header-side">
         <span class="chip" id="whois-chip" hidden></span>
-        <a href="https://github.com/harshilmodi2910/phishing-analyzer" target="_blank" rel="noopener noreferrer">GitHub repo</a>
+        <a href="https://github.com/harshilmodi2910/phishing-analyzer" target="_blank" rel="noopener noreferrer" class="repo-link">
+          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5"/></svg>
+          GitHub repo
+        </a>
       </div>
     </div>
   </header>
@@ -26,7 +30,7 @@
   <main class="wrap layout">
     <div class="controls">
       <section class="panel" aria-labelledby="input-heading">
-        <h2 id="input-heading">Email</h2>
+        <h2 id="input-heading">Analyze an email</h2>
 
         <div class="tabs" role="tablist" aria-label="Where the email comes from">
           <button type="button" role="tab" id="tab-upload" aria-controls="pane-upload" aria-selected="true">Upload</button>
@@ -37,7 +41,8 @@
         <div role="tabpanel" id="pane-upload" aria-labelledby="tab-upload">
           <input type="file" id="file-input" class="visually-hidden" accept=".eml,message/rfc822" multiple>
           <label for="file-input" class="dropzone" id="dropzone">
-            <span>Drop .eml files here</span>
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10.5V2.5M4.8 5.5L8 2.3l3.2 3.2M2.5 10.5v3h11v-3"/></svg>
+            <span class="dropzone-title">Drop .eml files here</span>
             <span class="muted">or click to choose them</span>
           </label>
           <ul class="file-list" id="file-list"></ul>
@@ -62,7 +67,10 @@
       </section>
 
       <details class="panel" id="weights-panel">
-        <summary class="section-summary"><h2>Weights</h2></summary>
+        <summary class="section-summary">
+          <h2>Weights</h2>
+          <svg class="icon chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg>
+        </summary>
         <div id="weight-rows"></div>
         <p class="weight-total" id="weight-total"></p>
         <div class="threshold-row">
@@ -90,7 +98,12 @@
       <p class="visually-hidden" id="live" aria-live="polite"></p>
       <div id="output">
         <div class="panel empty">
-          <p>Drop an .eml file here, paste the raw source, or pick a sample.</p>
+          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h12v9H2zM2 4.5l6 4.5 6-4.5"/></svg>
+          <p class="empty-title">Drop an .eml file here, paste the raw source, or pick a sample.</p>
+          <div id="check-preview" hidden>
+            <h3>The seven checks</h3>
+            <ul class="legend" id="check-list"></ul>
+          </div>
         </div>
       </div>
     </section>

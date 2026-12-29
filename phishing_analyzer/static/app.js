@@ -31,13 +31,31 @@ function el(tag, className, text) {
   return node;
 }
 
+const ICONS = {
+  chevron: "M6 3.5L10.5 8 6 12.5",
+  download: "M8 2.5v8M4.8 7.3L8 10.5l3.2-3.2M2.5 13.5h11",
+  remove: "M4 4l8 8M12 4l-8 8",
+};
+
+function icon(name, className = "") {
+  const namespace = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(namespace, "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("class", `icon ${className}`);
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(namespace, "path");
+  path.setAttribute("d", ICONS[name]);
+  svg.append(path);
+  return svg;
+}
+
 function add(parent, ...children) {
   parent.append(...children.filter(Boolean));
   return parent;
 }
 
-function button(text, onClick) {
-  const node = el("button", "button", text);
+function downloadButton(text, onClick) {
+  const node = add(el("button", "button"), icon("download"), el("span", "", text));
   node.type = "button";
   node.addEventListener("click", onClick);
   return node;
@@ -122,6 +140,7 @@ async function runAnalysis(settings) {
     $("analyze").textContent = "Analyzing";
     $("output").setAttribute("aria-busy", "true");
     $("live").textContent = "Analyzing";
+    renderPlaceholder();
   } else {
     $("rescoring").hidden = false;
   }
@@ -193,12 +212,21 @@ function renderScoreCard(result) {
   add(card, add(
     el("div", "card-head"),
     el("h2", "untrusted", result.file),
-    button("Download JSON", () => downloadJson("phishnet-result.json", result)),
+    downloadButton("Download JSON", () => downloadJson("phishnet-result.json", result)),
   ));
 
   const score = el("p", "score", result.score.toFixed(1));
   add(score, el("small", "", " / 100"));
-  add(card, add(el("div", "score-line"), score, riskChip(result.risk_label)));
+  const triggered = triggeredSignals(result).length;
+  add(card, add(
+    el("div", "score-line"),
+    score,
+    add(
+      el("div", "verdict"),
+      riskChip(result.risk_label),
+      el("span", "muted", `${triggered} of ${result.signals.length} checks triggered`),
+    ),
+  ));
 
   const track = el("div", "track");
   const fill = el("div", `fill ${result.risk_label}`);
@@ -299,7 +327,7 @@ function renderSignal(signal, openKey) {
   const className = `signal ${signal.triggered ? "triggered" : "clear"}`;
   if (!signal.details.length) return add(el("div", className), top);
 
-  add(top, el("span", "more"));
+  add(top, icon("chevron", "chevron"));
   const details = collapsible(className, openKey, signal.triggered);
   const list = el("ul", "detail-list mono");
   for (const detail of signal.details) add(list, urlText("li", "untrusted", detail, defangText));
@@ -334,13 +362,17 @@ function renderItems(title, items, renderItem) {
   const flagged = items.filter((item) => item.flagged).length;
   const panel = collapsible("panel", title, flagged > 0);
   const count = flagged ? `${items.length}, ${flagged} flagged` : `${items.length}`;
-  add(panel, add(el("summary", "section-summary"), el("h2", "", `${title} (${count})`)));
+  add(panel, add(
+    el("summary", "section-summary"),
+    el("h2", "", `${title} (${count})`),
+    icon("chevron", "chevron"),
+  ));
 
   if (!items.length) return add(panel, el("p", "muted", "None in this email."));
   const list = el("ul", "items");
   for (const item of items) {
     const row = el("li");
-    if (item.flagged) add(row, el("p", "flag", "Flagged"));
+    if (item.flagged) add(row, el("span", "flag", "Flagged"));
     renderItem(row, item);
     if (item.reason) add(row, urlText("p", "item-meta untrusted", item.reason, defangText));
     add(list, row);
@@ -382,6 +414,12 @@ function renderEmail(result) {
 
 function errorBox(title, message) {
   return add(el("section", "panel error-box"), el("h2", "untrusted", title), el("p", "untrusted", message));
+}
+
+function renderPlaceholder() {
+  const card = el("div", "panel placeholder");
+  add(card, el("div", "line short"), el("div", "line tall"), el("div", "line"), el("div", "line"));
+  $("output").replaceChildren(card);
 }
 
 function renderFailure(message) {
@@ -450,16 +488,18 @@ function renderBatch() {
     el("h2", "", plural(state.results.length, "file")),
     add(
       el("div", "actions"),
-      button("Download JSON (all)", () => downloadJson("phishnet-results.json", state.results)),
-      button("Download CSV", downloadCsv),
+      downloadButton("Download JSON (all)", () => downloadJson("phishnet-results.json", state.results)),
+      downloadButton("Download CSV", downloadCsv),
     ),
   ));
 
   const summary = el("ul", "counts");
   for (const label of ["low", "medium", "high"]) {
-    add(summary, add(el("li"), riskChip(label), el("span", "mono", counts[label])));
+    add(summary, add(el("li"), el("span", "count", counts[label]), riskChip(label)));
   }
-  if (counts.failed) add(summary, add(el("li"), el("span", "", "Not scored"), el("span", "mono", counts.failed)));
+  if (counts.failed) {
+    add(summary, add(el("li"), el("span", "count", counts.failed), el("span", "muted", "Not scored")));
+  }
   add(panel, summary);
 
   const table = el("table", "batch");
@@ -498,7 +538,7 @@ function renderRow(index) {
   if (result.error) {
     const message = cell("", "failure untrusted", result.error);
     message.colSpan = columns.length - 1;
-    return add(el("tr", "failed"), cell("", "file mono untrusted", result.file), message);
+    return add(el("tr", "failed"), cell("", "file untrusted", result.file), message);
   }
 
   const row = el("tr", index === state.selected ? "open" : "");
@@ -509,7 +549,7 @@ function renderRow(index) {
   row.addEventListener("click", () => openEmail(index));
   return add(
     row,
-    add(cell("", "file mono untrusted"), open),
+    add(cell("", "file untrusted"), open),
     cell("From", "mono untrusted", result.from_address || "Missing"),
     cell("Score", "number mono", result.score.toFixed(1)),
     add(cell("Risk", ""), riskChip(result.risk_label)),
@@ -567,9 +607,15 @@ const settingInputs = [];
 function addSetting(group, key, name, defaultValue, input, marker, slider) {
   settingInputs.push({ group, key, name, defaultValue, input, marker, slider });
   input.addEventListener("input", () => {
-    if (slider) slider.value = input.value;
+    if (slider) moveSlider(slider, input.value);
     onSettingsChanged();
   });
+}
+
+function moveSlider(slider, value) {
+  slider.value = value;
+  // CSS has no way to ask for the slider position, and the track needs it
+  slider.style.setProperty("--filled", `${(slider.value / SLIDER_MAX) * 100}%`);
 }
 
 function buildWeightsPanel() {
@@ -581,6 +627,7 @@ function buildWeightsPanel() {
     Object.assign(slider, { type: "range", min: 0, max: SLIDER_MAX, step: 1 });
     slider.setAttribute("aria-label", `${signal.label} slider`);
     slider.addEventListener("input", () => {
+      moveSlider(slider, slider.value);
       input.value = slider.value;
       onSettingsChanged();
     });
@@ -608,7 +655,7 @@ function buildWeightsPanel() {
 function fillDefaults() {
   for (const setting of settingInputs) {
     setting.input.value = setting.defaultValue;
-    if (setting.slider) setting.slider.value = setting.defaultValue;
+    if (setting.slider) moveSlider(setting.slider, setting.defaultValue);
   }
 }
 
@@ -677,7 +724,22 @@ function moveTab(event) {
 function setFiles(fileList) {
   state.files = [...fileList];
   $("input-error").textContent = "";
-  $("file-list").replaceChildren(...state.files.map((file) => el("li", "untrusted", file.name)));
+  $("file-list").replaceChildren(...state.files.map((file) => {
+    const remove = add(el("button", "icon-button"), icon("remove"));
+    remove.type = "button";
+    remove.setAttribute("aria-label", `Remove ${file.name}`);
+    remove.addEventListener("click", () => {
+      setFiles(state.files.filter((other) => other !== file));
+      // the button that had focus is gone now
+      ($("file-list").querySelector("button") || $("file-input")).focus();
+    });
+    return add(
+      el("li"),
+      el("span", "untrusted", file.name),
+      el("span", "muted size", formatSize(file.size)),
+      remove,
+    );
+  }));
 }
 
 async function readInput() {
@@ -769,6 +831,17 @@ async function loadStatus() {
     : "Domain age: heuristic only";
   $("whois-chip").hidden = false;
   buildWeightsPanel();
+  showChecks();
+}
+
+function showChecks() {
+  $("check-list").replaceChildren(...state.status.signals.map((signal) => add(
+    el("li"),
+    el("span", `swatch sig-${signal.key}`),
+    el("span", "", signal.label),
+    el("span", "mono muted", `up to ${signal.default_weight}`),
+  )));
+  $("check-preview").hidden = false;
 }
 
 async function loadSamples() {
